@@ -23,7 +23,7 @@ Pantallas DATOS, PUNTERIA, DISPARO y CALIBRACION en Mednafen (NTSC 240):
 ![Las cuatro pantallas de GCON45 TEST en Mednafen](media/GCON45%20TEST%20pantallas.png)
 
 ## Videos
-[](https://youtube.com/shorts/QxbJsosdZYU?feature=share)
+[https://youtube.com/shorts/QxbJsosdZYU?feature=share](https://youtube.com/shorts/QxbJsosdZYU?feature=share)
 
 ## Contenido
 
