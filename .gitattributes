@@ -1,0 +1,3 @@
+*.bin binary
+*.EXE binary
+*.cue -text
