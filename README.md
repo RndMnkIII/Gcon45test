@@ -3,6 +3,25 @@
 Disco de PlayStation para diagnosticar la pistola Namco G-Con45 (GunCon NPC-103)
 en consola real, core FPGA o emulador. Bare-metal, sin SDK.
 
+## En funcionamiento
+
+Analogue Pocket con Analogizer, CRT Sony Trinitron y G-Con45 (NPC-103), en
+PAL 256.
+
+Pantalla PUNTERIA, con el rastro de la pistola:
+
+![Pantalla PUNTERIA en un CRT con el rastro de la pistola](media/1796331807012.jpg)
+
+Pantalla DATOS, con la pistola identificada (ID 5A63):
+
+![Pantalla DATOS en un CRT con la G-Con45 identificada](media/1796331806978.jpg)
+
+## Capturas
+
+Pantallas DATOS, PUNTERIA, DISPARO y CALIBRACION en Mednafen (NTSC 240):
+
+![Las cuatro pantallas de GCON45 TEST en Mednafen](media/GCON45%20TEST%20pantallas.png)
+
 ## Contenido
 
     build/gcon45test.bin + .cue   imagen de disco (MODE2/2352)
@@ -80,7 +99,9 @@ Probado en Mednafen 1.29 (modulo PSX, pistola emulada con el raton), cargando el
 programa desde una ROM de arranque minima propia en lugar de la BIOS de Sony.
 Imagen verificada con `isoinfo` y comprobacion EDC/ECC.
 
-**No probado**: consola real, core FPGA, ni el arranque desde CD con una BIOS de
-Sony.
+Probado tambien en un core PlayStation en Analogue Pocket con Analogizer, con
+una G-Con45 real sobre CRT en PAL 256: la pistola responde y da lecturas validas.
+
+**Sin confirmar**: consola real y el arranque desde CD con una BIOS de Sony.
 
 Protocolo: https://psx-spx.consoledev.net/controllersandmemorycards/
