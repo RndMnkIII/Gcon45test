@@ -132,6 +132,8 @@ void gpu_text(int x, int y, uint32_t color, const char *s)
         int c = (unsigned char)*s;
         if (c >= 'a' && c <= 'z')
             c -= 32;
+        if (c == '~')                        /* N con virgulilla */
+            c = 94;
         if (c <= 32 || c > 95)
             continue;
         c -= 32;

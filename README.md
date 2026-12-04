@@ -1,110 +1,156 @@
-# GCON45 TEST 1.0
+# GCON45 TEST 1.1
 
-Disco de PlayStation para diagnosticar la pistola Namco G-Con45 (GunCon NPC-103)
-en consola real, core FPGA o emulador. Bare-metal, sin SDK.
+**English** | [Español](README.es.md)
 
-## En funcionamiento
+PlayStation disc to diagnose the Namco G-Con45 light gun (GunCon NPC-103) on a
+real console, FPGA core or emulator. Bare-metal, no SDK.
 
-Analogue Pocket con Analogizer, CRT Sony Trinitron y G-Con45 (NPC-103), en
-PAL 256.
+- Interface in English (default) and Spanish.
+- Raw data, aim, shot and calibration screens.
+- Target shooting mini-game.
+- Sound effects, synthesized at build time (no third-party samples).
 
-Pantalla PUNTERIA, con el rastro de la pistola:
+## In action
 
-![Pantalla PUNTERIA en un CRT con el rastro de la pistola](media/1796331807012.jpg)
+Analogue Pocket with Analogizer, Sony Trinitron CRT and G-Con45 (NPC-103), in
+PAL 256. These photos show version 1.0, whose interface was Spanish only.
 
-Pantalla DATOS, con la pistola identificada (ID 5A63):
+AIM screen (PUNTERIA), with the gun trail:
 
-![Pantalla DATOS en un CRT con la G-Con45 identificada](media/1796331806978.jpg)
+![AIM screen on a CRT showing the gun trail](media/1796331807012.jpg)
 
-## Capturas
+DATA screen (DATOS), with the gun identified (ID 5A63):
 
-Pantallas DATOS, PUNTERIA, DISPARO y CALIBRACION en Mednafen (NTSC 240):
+![DATA screen on a CRT with the G-Con45 identified](media/1796331806978.jpg)
 
-![Las cuatro pantallas de GCON45 TEST en Mednafen](media/GCON45%20TEST%20pantallas.png)
+## Screenshots
+
+Version 1.1 in Mednafen (NTSC 240): DATA, AIM, SHOOT, CALIBRATION, GAME and
+OPTIONS.
+
+![The six screens of GCON45 TEST 1.1](media/screens_en.png)
 
 ## Videos
 [https://youtube.com/shorts/QxbJsosdZYU?feature=share](https://youtube.com/shorts/QxbJsosdZYU?feature=share)
 
-## Contenido
+## Contents
 
-    build/gcon45test.bin + .cue   imagen de disco (MODE2/2352)
-    build/GCONTEST.EXE            el mismo programa como PS-EXE suelto
-    src/                          codigo fuente
-    tools/mkcd.py                 generador de BIN/CUE
-    build.py                      compilacion
+    build/gcon45test.bin + .cue   disc image (MODE2/2352)
+    build/GCONTEST.EXE            the same program as a standalone PS-EXE
+    src/                          source code
+    tools/mkcd.py                 BIN/CUE generator
+    tools/mksfx.py                sound synthesizer and SPU-ADPCM encoder
+    build.py                      build script
 
-## Requisitos para que la pistola lea
+## Requirements for the gun to read
 
-- Pantalla CRT.
-- La pistola necesita la sincronia de video en su conector RCA (video compuesto,
-  o el csync que le lleves), de la misma senal que se esta mostrando.
-- Zona apuntada con suficiente brillo.
+- A CRT display.
+- The gun needs video sync on its RCA connector (composite video, or the csync
+  you feed it), taken from the same signal that is being displayed.
+- Enough brightness in the area you aim at.
 
-## Controles (solo con la pistola)
+## Controls (gun only)
 
-| Boton          | Funcion                                   |
-|----------------|-------------------------------------------|
-| A (izquierda)  | Siguiente pantalla (actua al soltar)      |
-| B (derecha)    | Accion de la pantalla                     |
-| A mantenido + B| Cambiar PAL (320x256) / NTSC (320x240)    |
-| Gatillo        | Disparo con destello blanco               |
+| Button            | Function                                       |
+|-------------------|------------------------------------------------|
+| A (left)          | Next screen (acts on release)                  |
+| B (right)         | Screen action (see below)                      |
+| Hold A, press B   | Switch PAL (320x256) / NTSC (320x240)          |
+| Trigger           | Shoot, with sound (and white flash if needed)  |
 
-Mando normal opcional (cualquier puerto): L1/R1 pantalla, X accion,
-SELECT PAL/NTSC, TRIANGULO borra contadores.
+An ordinary pad is optional (either port): L1/R1 previous/next screen, X screen
+action, SELECT PAL/NTSC, TRIANGLE reset counters.
 
-## Pantallas
+## Language
 
-1. **DATOS**: ID de cada puerto, bytes crudos de la respuesta, numero de /ACK y
-   su latencia maxima, botones, X/Y crudos, estado, dispersion de las ultimas 64
-   lecturas y contadores de errores. B cambia el fondo (prueba de umbral de brillo).
-2. **PUNTERIA**: cruz y rastro en tiempo real sobre rejilla de referencia.
-3. **DISPARO**: fondo negro, cinco dianas, destello al disparar, impactos y error.
-   `LUZ EN FRAME +n` es el numero de frames desde el gatillo hasta la primera
-   lectura con luz.
-4. **CALIBRACION**: dos disparos (esquinas opuestas) y comprobacion en el centro.
-   Se guarda solo en RAM, por separado para PAL y NTSC. B recupera los valores
-   por defecto.
+The program starts in English. To switch to Spanish, press A until the OPTIONS
+screen and press B. Press B again to go back. The choice is kept in RAM only.
 
-## Como interpretar lo que sale
+## Screens
 
-| Lectura                 | Significado                                          |
-|-------------------------|------------------------------------------------------|
-| ID 5A63                 | La pistola responde por el bus                       |
-| X=0001 Y=000A (SIN LUZ) | No ve el haz: apunta fuera, fondo oscuro o sin sync  |
-| X=0001 Y=0005           | Luz inesperada durante el VSYNC (lampara, sol)       |
-| SIN LUZ permanente      | Con fondo claro: revisar la senal de video/csync     |
-| LUZ EN FRAME +2         | Lo normal apuntando a negro                          |
-| LUZ EN FRAME +1         | Ya veia luz antes del destello (no apuntabas a negro)|
-| LUZ EN FRAME +3 o mas   | Hay retardo de frames en la cadena de video          |
-| ERR BUS subiendo        | Se pierde la comunicacion con la pistola             |
+| Screen      | What it does                                    | B button           |
+|-------------|-------------------------------------------------|--------------------|
+| DATA        | Raw information about the gun and the bus       | Change background  |
+| AIM         | Live crosshair and trail over a reference frame | Change background  |
+| SHOOT       | Five targets on black, hits and error           | Clear marks        |
+| CALIBRATION | Two-point calibration                           | Restore defaults   |
+| GAME        | Target shooting mini-game                       | Reload             |
+| OPTIONS     | Language, video mode, sound status              | Switch language    |
 
-## Arranque y licencia
+- **DATA**: ID of each port, raw reply bytes, number of /ACK pulses and their
+  maximum latency, buttons, raw X/Y, status, spread of the last 64 readings and
+  error counters. The backgrounds are there to test the brightness threshold.
+- **AIM**: the trigger clears the trail.
+- **SHOOT**: `LIGHT AT FRAME +n` is the number of frames from the trigger pull
+  to the first reading with light. `SHOTS` and `MISSES` count only the shots
+  fired on this screen.
+- **CALIBRATION**: shoot two opposite corners, then check at the center. Values
+  are kept in RAM only, separately for PAL and NTSC.
+- **OPTIONS**: the trigger plays the shot sound, to test audio.
 
-La imagen NO incluye los datos de licencia de Sony (area de sistema vacia).
+## Mini-game
 
-- Las BIOS japonesas y algunas europeas se niegan a arrancarla.
-- Mednafen no la reconoce como disco de PSX: usar `-force_module psx`.
-- Si hace falta, se puede copiar el area de sistema de un volcado propio
-  (de la misma region que la consola):
+Calibrate the gun first, then go to GAME and shoot to start.
 
-      python build.py --license-from mi_juego.bin
+- 20 targets, 6 rounds per magazine.
+- To reload, shoot off the screen (that shot is not counted) or press B.
+- With an empty magazine the trigger clicks instead of shooting.
+- Points per hit: 100 center, 60 middle ring, 30 outer ring, plus a speed bonus
+  of up to 50.
+- Targets stay for 2.5 s at first and 1.2 s at the end. They move from target 9
+  and move faster from target 15.
+- The best score is kept until the console is switched off or reset.
+- The game needs the gun: a pad cannot shoot.
 
-## Compilar
+## Reading the results
 
-Hace falta Python 3 y un GCC para MIPS little-endian (`mipsel-none-elf-gcc` o
+| Reading                      | Meaning                                              |
+|------------------------------|------------------------------------------------------|
+| ID 5A63                      | The gun answers on the bus                           |
+| X=0001 Y=000A (NO LIGHT)     | No beam seen: aiming off screen, dark area, no sync  |
+| X=0001 Y=0005                | Unexpected light during VSYNC (lamp, sunlight)       |
+| NO LIGHT YET: CHECK VIDEO/CSYNC | DATA screen: no valid reading yet, background lit    |
+| LIGHT AT FRAME +2            | Normal when aiming at black                          |
+| LIGHT AT FRAME +1            | It already saw light before the flash                |
+| LIGHT AT FRAME +3 or more    | There is frame delay somewhere in the video chain    |
+| BUS ERR going up             | Communication with the gun is being lost             |
+
+## Known issues
+
+- In NTSC mode, on one setup, the gun cursor did not go below line 212 (PAL
+  covered the whole screen). The cause has not been identified. The mini-game
+  keeps its targets away from the bottom of the screen.
+
+## Boot and license
+
+The image does NOT include Sony's license data (the system area is empty).
+
+- Japanese BIOSes and some European ones refuse to boot it.
+- Mednafen does not recognize it as a PSX disc: use `-force_module psx`.
+- If needed, the system area can be copied from a dump of your own (same region
+  as the console):
+
+      python build.py --license-from my_game.bin
+
+## Building
+
+Requires Python 3 and a GCC for little-endian MIPS (`mipsel-none-elf-gcc` or
 `mipsel-linux-gnu-gcc`).
 
     python build.py [--prefix mipsel-none-elf-]
 
-## Estado de las pruebas
+## Test status
 
-Probado en Mednafen 1.29 (modulo PSX, pistola emulada con el raton), cargando el
-programa desde una ROM de arranque minima propia en lugar de la BIOS de Sony.
-Imagen verificada con `isoinfo` y comprobacion EDC/ECC.
+**Version 1.1**: tested only in Mednafen 1.29 (PSX module, gun emulated with the
+mouse), loading the program from a minimal custom boot ROM instead of Sony's
+BIOS. All screens in both languages, full games in NTSC and PAL, and sound
+checked on the emulator's audio recording. **Not yet tested on real hardware or
+on an FPGA core.**
 
-Probado tambien en un core PlayStation en Analogue Pocket con Analogizer, con
-una G-Con45 real sobre CRT en PAL 256: la pistola responde y da lecturas validas.
+**Version 1.0**: also tried on a PlayStation core on Analogue Pocket with
+Analogizer, with a real G-Con45 on a CRT in PAL 256: the gun responds and gives
+valid readings.
 
-**Sin confirmar**: consola real y el arranque desde CD con una BIOS de Sony.
+**Unconfirmed**: real console, and booting from CD with a Sony BIOS.
 
-Protocolo: https://psx-spx.consoledev.net/controllersandmemorycards/
+Protocol: https://psx-spx.consoledev.net/controllersandmemorycards/

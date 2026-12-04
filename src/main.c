@@ -2,19 +2,22 @@
  * G-CON45 TEST - herramienta de diagnostico para la pistola Namco G-Con45
  * (GunCon NPC-103) en PlayStation, consolas FPGA y emuladores.
  *
- * Pantallas: DATOS, PUNTERIA, DISPARO, CALIBRACION.
+ * Pantallas: DATOS, PUNTERIA, DISPARO, CALIBRACION, JUEGO, OPCIONES.
+ * Interfaz en ingles (por defecto) o espanol.
  * Se maneja solo con la pistola:
  *   A             siguiente pantalla (al soltar)
  *   B             accion de la pantalla
  *   A + B         cambiar PAL / NTSC
- *   GATILLO       disparo con destello blanco
+ *   GATILLO       disparo (con destello blanco y sonido)
  */
-#include <stdarg.h>
 #include "psx.h"
 #include "gpu.h"
 #include "joy.h"
+#include "ui.h"
+#include "snd.h"
+#include "game.h"
 
-#define VERSION "1.0"
+#define VERSION "1.1"
 
 /* Bits de botones (halfword activo a nivel bajo, aqui ya invertido) */
 #define GUN_A        (1u << 3)
@@ -29,24 +32,31 @@
 
 #define ID_GUNCON    0x63
 
-#define WHITE  RGB(0xF8, 0xF8, 0xF8)
-#define BLACK  RGB(0x00, 0x00, 0x00)
-#define YELLOW RGB(0xF8, 0xF8, 0x00)
-#define RED    RGB(0xF8, 0x30, 0x30)
-#define GREEN  RGB(0x20, 0xF8, 0x20)
-#define CYAN   RGB(0x00, 0xE0, 0xF8)
-#define DIM    RGB(0x48, 0x48, 0x48)
-
-enum { SCR_DATA, SCR_AIM, SCR_SHOOT, SCR_CAL, SCR_COUNT };
+enum { SCR_DATA, SCR_AIM, SCR_SHOOT, SCR_CAL, SCR_GAME, SCR_OPTIONS, SCR_COUNT };
 enum { G_ABSENT, G_OK, G_NOLIGHT, G_UNEXPECTED, G_OTHER };
 
-static const char *const screen_name[SCR_COUNT] = {
-    "DATOS", "PUNTERIA", "DISPARO", "CALIBRACION"
-};
+static const char *screen_name(int s)
+{
+    switch (s) {
+    case SCR_DATA:  return T("DATA", "DATOS");
+    case SCR_AIM:   return T("AIM", "PUNTERIA");
+    case SCR_SHOOT: return T("SHOOT", "DISPARO");
+    case SCR_CAL:   return T("CALIBRATION", "CALIBRACION");
+    case SCR_GAME:  return T("GAME", "JUEGO");
+    default:        return T("OPTIONS", "OPCIONES");
+    }
+}
 
-static const char *const status_name[] = {
-    "SIN PISTOLA", "OK", "SIN LUZ", "LUZ INESPERADA", "CODIGO RARO"
-};
+static const char *status_name(int status)
+{
+    switch (status) {
+    case G_ABSENT:     return T("NO GUN", "SIN PISTOLA");
+    case G_OK:         return "OK";
+    case G_NOLIGHT:    return T("NO LIGHT", "SIN LUZ");
+    case G_UNEXPECTED: return T("UNEXPECTED LIGHT", "LUZ INESPERADA");
+    default:           return T("ODD CODE", "CODIGO RARO");
+    }
+}
 
 typedef struct {
     int      status;
@@ -62,16 +72,16 @@ typedef struct {
 } cal_t;
 
 /* Fondos para probar el umbral de brillo de la pistola */
-static const struct { const char *name; uint32_t color; int light; } bg_list[] = {
-    { "NEGRO",     RGB(0x00, 0x00, 0x00), 0 },
-    { "GRIS 40H",  RGB(0x40, 0x40, 0x40), 0 },
-    { "GRIS 68H",  RGB(0x68, 0x68, 0x68), 0 },
-    { "GRIS 80H",  RGB(0x80, 0x80, 0x80), 0 },
-    { "GRIS C0H",  RGB(0xC0, 0xC0, 0xC0), 1 },
-    { "BLANCO",    RGB(0xF8, 0xF8, 0xF8), 1 },
-    { "AZUL 78H",  RGB(0x00, 0x00, 0x78), 0 },
-    { "VERDE 78H", RGB(0x00, 0x78, 0x00), 0 },
-    { "ROJO 98H",  RGB(0x98, 0x00, 0x00), 0 },
+static const struct { const char *en, *es; uint32_t color; int light; } bg_list[] = {
+    { "BLACK",     "NEGRO",     RGB(0x00, 0x00, 0x00), 0 },
+    { "GRAY 40H",  "GRIS 40H",  RGB(0x40, 0x40, 0x40), 0 },
+    { "GRAY 68H",  "GRIS 68H",  RGB(0x68, 0x68, 0x68), 0 },
+    { "GRAY 80H",  "GRIS 80H",  RGB(0x80, 0x80, 0x80), 0 },
+    { "GRAY C0H",  "GRIS C0H",  RGB(0xC0, 0xC0, 0xC0), 1 },
+    { "WHITE",     "BLANCO",    RGB(0xF8, 0xF8, 0xF8), 1 },
+    { "BLUE 78H",  "AZUL 78H",  RGB(0x00, 0x00, 0x78), 0 },
+    { "GREEN 78H", "VERDE 78H", RGB(0x00, 0x78, 0x00), 0 },
+    { "RED 98H",   "ROJO 98H",  RGB(0x98, 0x00, 0x00), 0 },
 };
 #define BG_COUNT ((int)(sizeof bg_list / sizeof bg_list[0]))
 
@@ -82,6 +92,7 @@ static gun_t gun;
 static int   gun_port;
 static int   video_pal;
 static int   screen;
+static int   sound_ok;
 static cal_t cal[2];
 
 static int bg_data = 2;              /* GRIS 68H */
@@ -122,82 +133,6 @@ static int cal_step;                 /* 0, 1 = puntos; 2 = comprobacion */
 static int cal_raw_x[2], cal_raw_y[2];
 static const char *cal_msg = "";
 static int cal_check_valid, cal_err_x, cal_err_y;
-
-/* ------------------------------------------------------------------ */
-/* Formateo minimo: %s %c %d %u %X con ancho y relleno a ceros */
-
-static void format(char *out, const char *f, va_list ap)
-{
-    while (*f) {
-        if (*f != '%') {
-            *out++ = *f++;
-            continue;
-        }
-        f++;
-        char pad = ' ';
-        int width = 0;
-        if (*f == '0') {
-            pad = '0';
-            f++;
-        }
-        while (*f >= '0' && *f <= '9')
-            width = width * 10 + (*f++ - '0');
-
-        char tmp[12];
-        int n = 0, neg = 0;
-        char t = *f++;
-
-        if (t == 's') {
-            const char *s = va_arg(ap, const char *);
-            while (*s)
-                *out++ = *s++;
-            continue;
-        }
-        if (t == 'c') {
-            *out++ = (char)va_arg(ap, int);
-            continue;
-        }
-
-        uint32_t v = va_arg(ap, uint32_t);
-        uint32_t base = (t == 'X') ? 16 : 10;
-        if (t == 'd' && (int32_t)v < 0) {
-            neg = 1;
-            v = 0u - v;
-        }
-        do {
-            tmp[n++] = "0123456789ABCDEF"[v % base];
-            v /= base;
-        } while (v);
-        if (neg)
-            tmp[n++] = '-';
-        while (width-- > n)
-            *out++ = pad;
-        while (n)
-            *out++ = tmp[--n];
-    }
-    *out = 0;
-}
-
-static void print(int x, int y, uint32_t color, const char *f, ...)
-{
-    char buf[80];
-    va_list ap;
-
-    va_start(ap, f);
-    format(buf, f, ap);
-    va_end(ap);
-    gpu_text(x, y, color, buf);
-}
-
-static void print_center(int y, uint32_t color, const char *s)
-{
-    int n = 0;
-    while (s[n])
-        n++;
-    gpu_text((SCREEN_W - n * 8) / 2, y, color, s);
-}
-
-/* ------------------------------------------------------------------ */
 
 static void cal_default(int pal)
 {
@@ -249,6 +184,7 @@ static void set_screen(int s)
     cal_step = 0;
     cal_msg = "";
     cal_check_valid = 0;
+    game_reset();
 }
 
 static void toggle_video(void)
@@ -336,7 +272,7 @@ static void calibration_shot(void)
 
     if (cal_step < 2) {
         if (!last_shot.hit) {
-            cal_msg = "SIN LECTURA, REPITE";
+            cal_msg = T("NO READING, TRY AGAIN", "SIN LECTURA, REPITE");
             return;
         }
         cal_raw_x[cal_step] = last_shot.x;
@@ -344,7 +280,7 @@ static void calibration_shot(void)
         cal_msg = "";
         if (++cal_step == 2) {
             if (cal_raw_x[1] - cal_raw_x[0] < 50 || cal_raw_y[1] - cal_raw_y[0] < 50) {
-                cal_msg = "PUNTOS INCOHERENTES, REPITE";
+                cal_msg = T("BAD POINTS, TRY AGAIN", "PUNTOS INCOHERENTES, REPITE");
                 cal_step = 0;
                 return;
             }
@@ -376,14 +312,17 @@ static void shot_done(int hit)
         last_shot.y = gun.y;
         map_point(gun.x, gun.y, &last_shot.sx, &last_shot.sy);
     }
-    shots++;
-    if (!hit)
-        misses++;
-
-    if (screen == SCR_SHOOT && hit)
-        add_mark(last_shot.sx, last_shot.sy);
+    if (screen == SCR_SHOOT) {
+        shots++;
+        if (hit)
+            add_mark(last_shot.sx, last_shot.sy);
+        else
+            misses++;
+    }
     if (screen == SCR_CAL)
         calibration_shot();
+    if (screen == SCR_GAME)
+        game_shot(hit, last_shot.sx, last_shot.sy);
 }
 
 /* Se llama una vez por frame, despues de leer la pistola */
@@ -420,7 +359,42 @@ static void screen_action(void)
     case SCR_CAL:
         cal_default(video_pal);
         set_screen(SCR_CAL);
-        cal_msg = "VALORES POR DEFECTO";
+        cal_msg = T("DEFAULT VALUES", "VALORES POR DEFECTO");
+        break;
+    case SCR_GAME:
+        game_reload();
+        break;
+    case SCR_OPTIONS:
+        lang ^= 1;
+        break;
+    }
+}
+
+static void start_flash(void)
+{
+    flash_age = 0;
+    flash_first_light = 0;
+}
+
+static void trigger_pulled(void)
+{
+    switch (screen) {
+    case SCR_AIM:
+        trail_n = trail_pos = 0;
+        snd_play(SFX_SHOT);
+        break;
+    case SCR_OPTIONS:
+        snd_play(SFX_SHOT);
+        break;
+    case SCR_GAME:                       /* el juego elige el sonido */
+        if (flash_age < 0 && game_trigger(ticks()))
+            start_flash();
+        break;
+    default:
+        if (flash_age < 0) {
+            start_flash();
+            snd_play(SFX_SHOT);
+        }
         break;
     }
 }
@@ -457,14 +431,8 @@ static void input_gun(void)
             set_screen((screen + 1) % SCR_COUNT);
     }
 
-    if (down & GUN_TRIGGER) {
-        if (screen == SCR_AIM) {
-            trail_n = trail_pos = 0;
-        } else if (flash_age < 0) {
-            flash_age = 0;
-            flash_first_light = 0;
-        }
-    }
+    if (down & GUN_TRIGGER)
+        trigger_pulled();
 }
 
 /* Mando normal (opcional) en cualquiera de los dos puertos */
@@ -496,44 +464,27 @@ static void input_pad(void)
 /* ------------------------------------------------------------------ */
 /* Dibujo */
 
-static void draw_cross(int x, int y, int r, uint32_t color)
-{
-    gpu_rect(x - r, y, r - 2, 1, color);
-    gpu_rect(x + 3, y, r - 2, 1, color);
-    gpu_rect(x, y - r, 1, r - 2, color);
-    gpu_rect(x, y + 3, 1, r - 2, color);
-    gpu_rect(x, y, 1, 1, color);
-}
-
-static void draw_box(int x, int y, int r, uint32_t color)
-{
-    gpu_rect(x - r, y - r, 2 * r + 1, 1, color);
-    gpu_rect(x - r, y + r, 2 * r + 1, 1, color);
-    gpu_rect(x - r, y - r, 1, 2 * r + 1, color);
-    gpu_rect(x + r, y - r, 1, 2 * r + 1, color);
-}
-
 static void draw_header(uint32_t fg)
 {
     print(16, 12, fg, "GCON45 " VERSION);
-    print(112, 12, fg, "%s", screen_name[screen]);
+    gpu_text(112, 12, fg, screen_name(screen));
     print(240, 12, fg, "%s %u", video_pal ? "PAL" : "NTSC", (uint32_t)screen_h);
 }
 
 static const char *device_name(const joy_t *j)
 {
     if (j->len < 2 || j->rx[1] == 0xFF)
-        return "SIN RESPUESTA";
+        return T("NO RESPONSE", "SIN RESPUESTA");
     switch (j->rx[1]) {
     case 0x63: return "G-CON45";
-    case 0x41: return "MANDO DIGITAL";
-    case 0x73: return "MANDO ANALOGICO";
-    case 0x53: return "STICK ANALOGICO";
-    case 0x31: return "JUSTIFIER (NO VALE)";
+    case 0x41: return T("DIGITAL PAD", "MANDO DIGITAL");
+    case 0x73: return T("ANALOG PAD", "MANDO ANALOGICO");
+    case 0x53: return T("ANALOG STICK", "STICK ANALOGICO");
+    case 0x31: return T("JUSTIFIER (NOT VALID)", "JUSTIFIER (NO VALE)");
     case 0x23: return "NEGCON";
-    case 0x12: return "RATON";
+    case 0x12: return T("MOUSE", "RATON");
     case 0x80: return "MULTITAP";
-    default:   return "DESCONOCIDO";
+    default:   return T("UNKNOWN", "DESCONOCIDO");
     }
 }
 
@@ -554,10 +505,10 @@ static void draw_data(void)
     for (int p = 0; p < 2; p++) {
         const joy_t *j = &joy[p];
         if (j->len >= 3)
-            print(16, 28 + p * 10, fg, "PUERTO %d: ID %02X%02X %s",
+            print(16, 28 + p * 10, fg, T("PORT %d: ID %02X%02X %s", "PUERTO %d: ID %02X%02X %s"),
                   p + 1, j->rx[2], j->rx[1], device_name(j));
         else
-            print(16, 28 + p * 10, fg, "PUERTO %d: %s", p + 1, device_name(j));
+            print(16, 28 + p * 10, fg, T("PORT %d: %s", "PUERTO %d: %s"), p + 1, device_name(j));
     }
 
     const joy_t *j = &joy[gun_port];
@@ -569,17 +520,18 @@ static void draw_data(void)
     print(16, 62, fg, "BYTES %d  ACK %d  ACK MAX %u US",
           j->len, j->acks, j->ack_max_us);
 
-    draw_button(16, 76, "GATILLO", gun.buttons & GUN_TRIGGER, fg);
+    draw_button(16, 76, T("TRIGGER", "GATILLO"), gun.buttons & GUN_TRIGGER, fg);
     draw_button(112, 76, "A", gun.buttons & GUN_A, fg);
     draw_button(160, 76, "B", gun.buttons & GUN_B, fg);
 
     print(16, 90, fg, "X %04X (%3u)   Y %04X (%3u)", gun.x, gun.x, gun.y, gun.y);
-    print(16, 100, fg, "ESTADO: %s", status_name[gun.status]);
+    print(16, 100, fg, T("STATUS: %s", "ESTADO: %s"), status_name(gun.status));
     if (gun.status == G_OK) {
         int sx, sy;
         map_point(gun.x, gun.y, &sx, &sy);
-        print(16, 110, fg, "PANTALLA %d,%d  %s", sx, sy,
-              cal[video_pal].user ? "CALIBRADO" : "SIN CALIBRAR");
+        print(16, 110, fg, T("SCREEN %d,%d  %s", "PANTALLA %d,%d  %s"), sx, sy,
+              cal[video_pal].user ? T("CALIBRATED", "CALIBRADO")
+                                  : T("NOT CALIBRATED", "SIN CALIBRAR"));
     }
 
     if (hist_n) {
@@ -590,29 +542,36 @@ static void draw_data(void)
             if (hist_y[i] < ymin) ymin = hist_y[i];
             if (hist_y[i] > ymax) ymax = hist_y[i];
         }
-        print(16, 124, fg, "ULTIMAS %d LECTURAS VALIDAS:", hist_n);
-        print(16, 134, fg, "X MIN %3u MAX %3u DISPERSION %u", xmin, xmax, xmax - xmin);
-        print(16, 144, fg, "Y MIN %3u MAX %3u DISPERSION %u", ymin, ymax, ymax - ymin);
+        print(16, 124, fg, T("LAST %d VALID READINGS:", "ULTIMAS %d LECTURAS VALIDAS:"), hist_n);
+        print(16, 134, fg, T("X MIN %3u MAX %3u SPREAD %u", "X MIN %3u MAX %3u DISPERSION %u"),
+              xmin, xmax, xmax - xmin);
+        print(16, 144, fg, T("Y MIN %3u MAX %3u SPREAD %u", "Y MIN %3u MAX %3u DISPERSION %u"),
+              ymin, ymax, ymax - ymin);
     }
 
-    print(16, 158, fg, "OK %u  SIN LUZ %u", cnt.ok, cnt.nolight);
-    print(16, 168, fg, "LUZ INESP %u  RARO %u  ERR BUS %u",
+    print(16, 158, fg, T("OK %u  NO LIGHT %u", "OK %u  SIN LUZ %u"), cnt.ok, cnt.nolight);
+    print(16, 168, fg, T("UNEXP %u  ODD %u  BUS ERR %u", "LUZ INESP %u  RARO %u  ERR BUS %u"),
           cnt.unexpected, cnt.other, cnt.bus);
 
     if (last_shot.valid) {
         if (last_shot.hit)
-            print(16, 182, fg, "DISPARO: X %3u Y %3u", last_shot.x, last_shot.y);
+            print(16, 182, fg, T("SHOT: X %3u Y %3u", "DISPARO: X %3u Y %3u"),
+                  last_shot.x, last_shot.y);
         else
-            print(16, 182, fg, "DISPARO: SIN LECTURA");
+            gpu_text(16, 182, fg, T("SHOT: NO READING", "DISPARO: SIN LECTURA"));
     }
 
     if (gun.status == G_ABSENT)
-        gpu_text(16, 194, fg, "CONECTA LA PISTOLA (PUERTO 1 O 2)");
-    else if (cnt.nolight_run > 300 && bg_list[bg_data].color != BLACK)
-        gpu_text(16, 194, fg, "SIEMPRE SIN LUZ: REVISA VIDEO/CSYNC");
+        gpu_text(16, 194, fg, T("CONNECT THE GUN (PORT 1 OR 2)",
+                                "CONECTA LA PISTOLA (PUERTO 1 O 2)"));
+    else if (!cnt.ok && cnt.nolight_run > 300 && bg_list[bg_data].color != BLACK)
+        gpu_text(16, 194, fg, T("NO LIGHT YET: CHECK VIDEO/CSYNC",
+                                "AUN SIN LUZ: REVISA VIDEO/CSYNC"));
 
-    print(16, screen_h - 30, fg, "A:PANTALLA B:FONDO %s", bg_list[bg_data].name);
-    gpu_text(16, screen_h - 20, fg, "A+B:PAL/NTSC  GATILLO:DESTELLO");
+    print(16, screen_h - 30, fg, T("A:SCREEN B:BACKGROUND %s", "A:PANTALLA B:FONDO %s"),
+          T(bg_list[bg_data].en, bg_list[bg_data].es));
+    gpu_text(16, screen_h - 20, fg, T("A+B:PAL/NTSC  TRIGGER:FLASH",
+                                      "A+B:PAL/NTSC  GATILLO:DESTELLO"));
 
     if (gun.status == G_OK) {
         int sx, sy;
@@ -661,10 +620,12 @@ static void draw_aim(void)
         draw_box(sx, sy, 5, RED);
         print(16, screen_h - 40, fg, "X %3u Y %3u -> %d,%d", gun.x, gun.y, sx, sy);
     } else {
-        print(16, screen_h - 40, fg, "%s", status_name[gun.status]);
+        gpu_text(16, screen_h - 40, fg, status_name(gun.status));
     }
-    print(16, screen_h - 30, fg, "B:FONDO %s", bg_list[bg_aim].name);
-    gpu_text(16, screen_h - 20, fg, "GATILLO:BORRAR RASTRO  A:PANTALLA");
+    print(16, screen_h - 30, fg, T("B:BACKGROUND %s", "B:FONDO %s"),
+          T(bg_list[bg_aim].en, bg_list[bg_aim].es));
+    gpu_text(16, screen_h - 20, fg, T("TRIGGER:CLEAR TRAIL  A:SCREEN",
+                                      "GATILLO:BORRAR RASTRO  A:PANTALLA"));
 }
 
 static void draw_shoot(void)
@@ -684,7 +645,7 @@ static void draw_shoot(void)
         draw_cross(marks[i].x, marks[i].y, 6, i == newest ? YELLOW : RED);
     }
 
-    print(16, 28, CYAN, "DISPAROS %u  FALLOS %u", shots, misses);
+    print(16, 28, CYAN, T("SHOTS %u  MISSES %u", "DISPAROS %u  FALLOS %u"), shots, misses);
     if (last_shot.valid && last_shot.hit) {
         int best = 0, best_d = 0x7FFFFFFF, bx = 0, by = 0;
         for (int i = 0; i < 5; i++) {
@@ -699,14 +660,18 @@ static void draw_shoot(void)
                 by = dy;
             }
         }
-        print(16, screen_h - 50, CYAN, "CRUDO X %3u Y %3u", last_shot.x, last_shot.y);
-        print(16, screen_h - 40, CYAN, "PANT %d,%d  DIANA %d ERR %d,%d",
+        print(16, screen_h - 50, CYAN, T("RAW X %3u Y %3u", "CRUDO X %3u Y %3u"),
+              last_shot.x, last_shot.y);
+        print(16, screen_h - 40, CYAN, T("SCR %d,%d  TARGET %d ERR %d,%d",
+                                         "PANT %d,%d  DIANA %d ERR %d,%d"),
               last_shot.sx, last_shot.sy, best + 1, bx, by);
-        print(16, screen_h - 30, CYAN, "LUZ EN FRAME +%d (NORMAL +2)", last_shot.light_frame);
+        print(16, screen_h - 30, CYAN, T("LIGHT AT FRAME +%d (NORMAL +2)",
+                                         "LUZ EN FRAME +%d (NORMAL +2)"), last_shot.light_frame);
     } else if (last_shot.valid) {
-        gpu_text(16, screen_h - 40, RED, "SIN LECTURA TRAS EL DESTELLO");
+        gpu_text(16, screen_h - 40, RED, T("NO READING AFTER THE FLASH",
+                                           "SIN LECTURA TRAS EL DESTELLO"));
     }
-    gpu_text(16, screen_h - 20, DIM, "B:BORRAR  A:PANTALLA");
+    gpu_text(16, screen_h - 20, DIM, T("B:CLEAR  A:SCREEN", "B:BORRAR  A:PANTALLA"));
 }
 
 static void draw_calibration(void)
@@ -719,12 +684,14 @@ static void draw_calibration(void)
         int y = cal_step ? screen_h - 32 : 32;
         draw_cross(x, y, 12, WHITE);
         draw_box(x, y, 6, WHITE);
-        print_center(screen_h / 2 - 12, WHITE, "DISPARA AL CENTRO DE LA CRUZ");
-        print_center(screen_h / 2 + 2, WHITE, cal_step ? "PUNTO 2 DE 2" : "PUNTO 1 DE 2");
+        print_center(screen_h / 2 - 12, WHITE, T("SHOOT THE CENTER OF THE CROSS",
+                                                 "DISPARA AL CENTRO DE LA CRUZ"));
+        print_center(screen_h / 2 + 2, WHITE, T("POINT %d OF 2", "PUNTO %d DE 2"), cal_step + 1);
     } else {
         draw_cross(SCREEN_W / 2, screen_h / 2, 12, WHITE);
-        print_center(48, GREEN, "CALIBRADO. DISPARA AL CENTRO");
-        print_center(60, GREEN, "PARA COMPROBAR");
+        print_center(48, GREEN, T("CALIBRATED. SHOOT THE CENTER",
+                                  "CALIBRADO. DISPARA AL CENTRO"));
+        print_center(60, GREEN, T("TO CHECK", "PARA COMPROBAR"));
         if (cal_check_valid) {
             print(96, screen_h / 2 + 24, CYAN, "ERROR %d,%d PX", cal_err_x, cal_err_y);
             draw_cross(SCREEN_W / 2 + cal_err_x, screen_h / 2 + cal_err_y, 6, YELLOW);
@@ -732,27 +699,36 @@ static void draw_calibration(void)
         const cal_t *c = &cal[video_pal];
         print(48, screen_h - 56, DIM, "X %3d-%3d  Y %3d-%3d", c->xa, c->xb, c->ya, c->yb);
     }
-    print_center(screen_h - 40, YELLOW, cal_msg);
-    gpu_text(16, screen_h - 20, DIM, "B:POR DEFECTO  A:PANTALLA");
+    print_center(screen_h - 40, YELLOW, "%s", cal_msg);
+    gpu_text(16, screen_h - 20, DIM, T("B:DEFAULTS  A:SCREEN", "B:POR DEFECTO  A:PANTALLA"));
+}
+
+static void draw_options(void)
+{
+    gpu_clear(BLACK);
+    draw_header(DIM);
+
+    gpu_text(16, 44, WHITE, T("LANGUAGE", "IDIOMA"));
+    gpu_text(144, 44, GREEN, T("ENGLISH", "ESPA~OL"));
+    gpu_text(16, 60, WHITE, T("VIDEO MODE", "MODO VIDEO"));
+    print(144, 60, GREEN, "%s 320X%d", video_pal ? "PAL" : "NTSC", screen_h);
+    gpu_text(16, 76, WHITE, T("SOUND", "SONIDO"));
+    gpu_text(144, 76, sound_ok ? GREEN : RED, sound_ok ? "OK" : "ERROR");
+
+    /* siempre en el otro idioma, para quien no entienda el actual */
+    gpu_text(16, 108, YELLOW, T("B: CAMBIAR A ESPA~OL", "B: SWITCH TO ENGLISH"));
+    gpu_text(16, 128, CYAN, T("A+B: SWITCH PAL / NTSC", "A+B: CAMBIAR PAL / NTSC"));
+    gpu_text(16, 142, CYAN, T("TRIGGER: SOUND TEST", "GATILLO: PROBAR SONIDO"));
+    gpu_text(16, 156, CYAN, T("A: NEXT SCREEN", "A: SIGUIENTE PANTALLA"));
 }
 
 /* ------------------------------------------------------------------ */
-
-static void spu_mute(void)
-{
-    /* La BIOS puede dejar sonando el arranque */
-    SPU_MVOL_L = 0;
-    SPU_MVOL_R = 0;
-    SPU_KOFF_LO = 0xFFFF;
-    SPU_KOFF_HI = 0x00FF;
-    SPU_CNT = 0;
-}
 
 int main(void)
 {
     I_MASK = 0;
     TIM2_MODE = 0x0200;              /* reloj / 8, cuenta libre */
-    spu_mute();
+    sound_ok = snd_init();              /* tambien calla el jingle de la BIOS */
 
     video_pal = BIOS_REGION == 'E';
     cal_default(0);
@@ -768,6 +744,8 @@ int main(void)
         flash_update();
         input_gun();
         input_pad();
+        if (screen == SCR_GAME && flash_age < 0)
+            game_tick();                /* congelado durante el destello */
 
         gpu_begin();
         if (flash_age >= 0 && flash_age <= FLASH_WHITE_LAST) {
@@ -777,7 +755,12 @@ int main(void)
             case SCR_DATA:  draw_data();        break;
             case SCR_AIM:   draw_aim();         break;
             case SCR_SHOOT: draw_shoot();       break;
-            default:        draw_calibration(); break;
+            case SCR_CAL:   draw_calibration(); break;
+            case SCR_GAME:
+                game_draw(cal[video_pal].user, gun.status != G_ABSENT);
+                draw_header(WHITE);
+                break;
+            default:        draw_options();     break;
             }
         }
         gpu_wait();

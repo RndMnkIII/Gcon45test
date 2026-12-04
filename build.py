@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compila el test y genera build/gcon45test.bin + .cue (Windows, Linux o macOS).
+"""GCON45 TEST 1.1: compila y genera build/gcon45test.bin + .cue (Windows, Linux o macOS).
 
   python build.py [--prefix mipsel-none-elf-] [--license-from VOLCADO.bin]
 """
@@ -37,8 +37,12 @@ def main():
     out.mkdir(exist_ok=True)
     elf, raw, exe = out / "gcontest.elf", out / "gcontest.raw", out / "GCONTEST.EXE"
 
-    sources = [str(ROOT / "src" / n) for n in ("start.S", "main.c", "gpu.c", "joy.c")]
-    subprocess.check_call([prefix + "gcc", *CFLAGS, "-nostdlib", "-static",
+    subprocess.check_call([sys.executable, str(ROOT / "tools" / "mksfx.py"),
+                           str(out / "sfx_data.h")])
+
+    names = ("start.S", "main.c", "ui.c", "game.c", "gpu.c", "joy.c", "snd.c")
+    sources = [str(ROOT / "src" / n) for n in names]
+    subprocess.check_call([prefix + "gcc", *CFLAGS, "-I", str(out), "-nostdlib", "-static",
                            "-T", str(ROOT / "src" / "psexe.ld"), "-Wl,--build-id=none",
                            "-o", str(elf), *sources])
     subprocess.check_call([prefix + "objcopy", "-O", "binary", str(elf), str(raw)])
