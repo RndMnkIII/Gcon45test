@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""GCON45 TEST 1.1: compila y genera build/gcon45test.bin + .cue (Windows, Linux o macOS).
+"""GCON45 TEST 1.2: compila y genera build/gcon45test.bin + .cue (Windows, Linux o macOS).
 
   python build.py [--prefix mipsel-none-elf-] [--license-from VOLCADO.bin]
 """
@@ -40,7 +40,8 @@ def main():
     subprocess.check_call([sys.executable, str(ROOT / "tools" / "mksfx.py"),
                            str(out / "sfx_data.h")])
 
-    names = ("start.S", "main.c", "ui.c", "game.c", "gpu.c", "joy.c", "snd.c")
+    names = ("start.S", "main.c", "ui.c", "game.c", "levels.c", "card.c", "gpu.c",
+             "joy.c", "snd.c")
     sources = [str(ROOT / "src" / n) for n in names]
     subprocess.check_call([prefix + "gcc", *CFLAGS, "-I", str(out), "-nostdlib", "-static",
                            "-T", str(ROOT / "src" / "psexe.ld"), "-Wl,--build-id=none",

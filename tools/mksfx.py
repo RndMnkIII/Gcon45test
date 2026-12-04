@@ -91,9 +91,23 @@ def over():
     return melody((783.99, 659.26, 523.25, 392.00), 0.14)
 
 
+def bad():
+    """Zumbido grave al acertar a un objeto prohibido."""
+    out = []
+    for t in samples(0.35):
+        square = 1.0 if (t * (150 - 120 * t)) % 1.0 < 0.5 else -1.0
+        out.append(0.50 * square * min(1.0, t / 0.004) * math.exp(-t / 0.22))
+    return out
+
+
+def level():
+    """Fanfarria de nivel superado."""
+    return melody((659.26, 783.99, 659.26, 783.99, 1046.50, 1318.51), 0.07)
+
+
 # El orden coincide con el enum de src/snd.h
 EFFECTS = (("SHOT", shot), ("HIT", hit), ("EMPTY", empty), ("RELOAD", reload),
-           ("START", start), ("OVER", over))
+           ("START", start), ("OVER", over), ("BAD", bad), ("LEVEL", level))
 
 
 # ---------------------------------------------------------------- ADPCM

@@ -4,6 +4,24 @@
 
 int lang = LANG_EN;
 
+/* GCC puede llamarlas al copiar o iniciar estructuras (no hay libc) */
+void *memcpy(void *dst, const void *src, __SIZE_TYPE__ n)
+{
+    uint8_t *d = dst;
+    const uint8_t *s = src;
+    while (n--)
+        *d++ = *s++;
+    return dst;
+}
+
+void *memset(void *dst, int c, __SIZE_TYPE__ n)
+{
+    uint8_t *d = dst;
+    while (n--)
+        *d++ = (uint8_t)c;
+    return dst;
+}
+
 static void format(char *out, const char *f, va_list ap)
 {
     while (*f) {

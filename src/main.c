@@ -5,7 +5,7 @@
  * Pantallas: DATOS, PUNTERIA, DISPARO, CALIBRACION, JUEGO, OPCIONES.
  * Interfaz en ingles (por defecto) o espanol.
  * Se maneja solo con la pistola:
- *   A             siguiente pantalla (al soltar)
+ *   A             siguiente pantalla (al soltar); en JUEGO, pausa o atras
  *   B             accion de la pantalla
  *   A + B         cambiar PAL / NTSC
  *   GATILLO       disparo (con destello blanco y sonido)
@@ -17,7 +17,7 @@
 #include "snd.h"
 #include "game.h"
 
-#define VERSION "1.1"
+#define VERSION "1.2"
 
 /* Bits de botones (halfword activo a nivel bajo, aqui ya invertido) */
 #define GUN_A        (1u << 3)
@@ -25,6 +25,7 @@
 #define GUN_B        (1u << 14)
 
 #define PAD_SELECT   (1u << 0)
+#define PAD_START    (1u << 3)
 #define PAD_L1       (1u << 10)
 #define PAD_R1       (1u << 11)
 #define PAD_TRIANGLE (1u << 12)
@@ -185,6 +186,8 @@ static void set_screen(int s)
     cal_msg = "";
     cal_check_valid = 0;
     game_reset();
+    if (s == SCR_GAME)
+        game_enter();
 }
 
 static void toggle_video(void)
@@ -325,6 +328,9 @@ static void shot_done(int hit)
         game_shot(hit, last_shot.sx, last_shot.sy);
 }
 
+/* Con una partida en marcha no se cambia de pantalla ni de modo de video */
+static int game_locked(void) { return screen == SCR_GAME && game_in_progress(); }
+
 /* Se llama una vez por frame, despues de leer la pistola */
 static void flash_update(void)
 {
@@ -362,7 +368,7 @@ static void screen_action(void)
         cal_msg = T("DEFAULT VALUES", "VALORES POR DEFECTO");
         break;
     case SCR_GAME:
-        game_reload();
+        game_button_b();
         break;
     case SCR_OPTIONS:
         lang ^= 1;
@@ -419,7 +425,7 @@ static void input_gun(void)
         combo = 0;
         armed_a = 1;
     }
-    if ((now & GUN_A) && (down & GUN_B)) {
+    if ((now & GUN_A) && (down & GUN_B) && !game_locked()) {
         combo = 1;
         toggle_video();
     } else if (down & GUN_B) {
@@ -427,7 +433,8 @@ static void input_gun(void)
     }
     if ((up & GUN_A) && armed_a) {
         armed_a = 0;
-        if (!combo)
+        /* en el juego, A pausa o vuelve atras antes que cambiar de pantalla */
+        if (!combo && !(screen == SCR_GAME && game_button_a()))
             set_screen((screen + 1) % SCR_COUNT);
     }
 
@@ -454,11 +461,15 @@ static void input_pad(void)
         prev[p] = now;
     }
 
-    if (down & PAD_R1)       set_screen((screen + 1) % SCR_COUNT);
-    if (down & PAD_L1)       set_screen((screen + SCR_COUNT - 1) % SCR_COUNT);
-    if (down & PAD_CROSS)    screen_action();
-    if (down & PAD_SELECT)   toggle_video();
-    if (down & PAD_TRIANGLE) reset_stats();
+    if (screen == SCR_GAME && game_pad(down))
+        down &= (uint16_t)~(PAD_START | PAD_CROSS);
+    if (!game_locked()) {
+        if (down & PAD_R1)     set_screen((screen + 1) % SCR_COUNT);
+        if (down & PAD_L1)     set_screen((screen + SCR_COUNT - 1) % SCR_COUNT);
+        if (down & PAD_SELECT) toggle_video();
+    }
+    if (down & PAD_CROSS)      screen_action();
+    if (down & PAD_TRIANGLE)   reset_stats();
 }
 
 /* ------------------------------------------------------------------ */
@@ -744,8 +755,8 @@ int main(void)
         flash_update();
         input_gun();
         input_pad();
-        if (screen == SCR_GAME && flash_age < 0)
-            game_tick();                /* congelado durante el destello */
+        if (screen == SCR_GAME && flash_age < 0)    /* congelado en el destello */
+            game_tick(gun.status != G_ABSENT);
 
         gpu_begin();
         if (flash_age >= 0 && flash_age <= FLASH_WHITE_LAST) {
